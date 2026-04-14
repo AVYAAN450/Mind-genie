@@ -1,0 +1,157 @@
+<!DOCTYPE html><html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mind Genie AI</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body class="bg-gray-900 text-white"><div class="flex h-screen">
+  <!-- Sidebar -->
+  <div id="sidebar" class="w-64 bg-gray-800 p-4 flex flex-col">
+    <button onclick="newChat()" class="bg-purple-600 p-2 rounded mb-4">+ New Chat</button>
+    <div id="history" class="flex-1 overflow-y-auto"></div>
+    <button onclick="openSettings()" class="bg-gray-700 p-2 rounded mt-2">Settings</button>
+  </div>  <!-- Chat Area -->  <div class="flex-1 flex flex-col">
+    <div class="p-3 bg-gray-800 flex justify-between items-center">
+      <h1 class="text-lg font-bold">🧠 Mind Genie</h1>
+    </div><div id="chat" class="flex-1 overflow-y-auto p-4 space-y-4"></div>
+
+<div class="p-4 flex gap-2">
+  <input id="input" class="flex-1 p-3 rounded bg-gray-800" placeholder="Ask Mind Genie anything...">
+  <button onclick="sendMessage()" class="bg-purple-600 px-4 rounded">Send</button>
+</div>
+
+  </div>
+</div><!-- Settings Modal --><div id="settingsModal" class="hidden fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center">
+  <div class="bg-gray-800 p-6 rounded w-96">
+    <h2 class="text-xl mb-4">Settings</h2>
+    <input id="apiKey" placeholder="OpenRouter API Key" class="w-full p-2 mb-2 bg-gray-700 rounded">
+    <input id="model" placeholder="Model (e.g. openai/gpt-4o-mini)" class="w-full p-2 mb-4 bg-gray-700 rounded">
+    <button onclick="saveSettings()" class="bg-purple-600 px-4 py-2 rounded">Save</button>
+  </div>
+</div><script>
+let chats = JSON.parse(localStorage.getItem('mindGenieChats')) || [];
+let currentChat = null;
+
+function saveChats() {
+  localStorage.setItem('mindGenieChats', JSON.stringify(chats));
+}
+
+function renderHistory() {
+  const history = document.getElementById('history');
+  history.innerHTML = '';
+  chats.forEach((chat, index) => {
+    const div = document.createElement('div');
+    div.className = 'p-2 cursor-pointer hover:bg-gray-700 rounded';
+    div.innerText = chat.title;
+    div.onclick = () => loadChat(index);
+    history.appendChild(div);
+  });
+}
+
+function newChat() {
+  const chat = { title: 'New Chat ' + (chats.length + 1), messages: [] };
+  chats.push(chat);
+  currentChat = chats.length - 1;
+  saveChats();
+  renderHistory();
+  renderChat();
+}
+
+function loadChat(index) {
+  currentChat = index;
+  renderChat();
+}
+
+function renderChat() {
+  const chatDiv = document.getElementById('chat');
+  chatDiv.innerHTML = '';
+  if (currentChat === null) return;
+
+  chats[currentChat].messages.forEach(msg => {
+    const wrapper = document.createElement('div');
+    wrapper.className = msg.role === 'user' ? 'text-right' : 'text-left';
+
+    const bubble = document.createElement('div');
+    bubble.className = `inline-block p-3 rounded max-w-xl ${msg.role === 'user' ? 'bg-purple-600' : 'bg-gray-700'}`;
+    bubble.innerHTML = marked.parse(msg.content);
+
+    wrapper.appendChild(bubble);
+    chatDiv.appendChild(wrapper);
+  });
+
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+}
+
+async function sendMessage() {
+  const input = document.getElementById('input');
+  const text = input.value.trim();
+  if (!text || currentChat === null) return;
+
+  chats[currentChat].messages.push({ role: 'user', content: text });
+  input.value = '';
+  renderChat();
+  saveChats();
+
+  const chatDiv = document.getElementById('chat');
+
+  // Loading bubble
+  const loading = document.createElement('div');
+  loading.innerHTML = '<span class="bg-gray-700 p-2 rounded">Thinking...</span>';
+  chatDiv.appendChild(loading);
+  chatDiv.scrollTop = chatDiv.scrollHeight;
+
+  const apiKey = localStorage.getItem('apiKey');
+  const model = localStorage.getItem('model') || 'openai/gpt-4o-mini';
+
+  if (!apiKey) {
+    alert('Enter API key in settings');
+    return;
+  }
+
+  try {
+    const response = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + apiKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        model: model,
+        messages: chats[currentChat].messages
+      })
+    });
+
+    if (!response.ok) {
+      alert('API Error: ' + response.status);
+      return;
+    }
+
+    const data = await response.json();
+    const reply = data.choices?.[0]?.message?.content || 'Error';
+
+    chats[currentChat].messages.push({ role: 'assistant', content: reply });
+    renderChat();
+    saveChats();
+
+  } catch (err) {
+    alert('Request failed');
+  }
+}
+
+function openSettings() {
+  document.getElementById('settingsModal').classList.remove('hidden');
+}
+
+function saveSettings() {
+  const apiKey = document.getElementById('apiKey').value;
+  const model = document.getElementById('model').value;
+  localStorage.setItem('apiKey', apiKey);
+  localStorage.setItem('model', model);
+  document.getElementById('settingsModal').classList.add('hidden');
+}
+
+renderHistory();
+</script></body>
+</html>
